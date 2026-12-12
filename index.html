@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tonhalter</title>
+<meta name="description" content="Singen üben: Töne treffen und halten. Die App hört über das Mikrofon zu und zeigt, wie genau du den Ton triffst.">
+<meta name="theme-color" content="#1b1430">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: freundlicher Gesangslehrer, ruhig und ermutigend
+   IDEA: ein Stimmgerät, das zur Atemübung wird: die Nadel soll im Band bleiben
+   PICTURE: großer Zielton, Stimmgerät-Skala und die Kurve deiner Stimme
+   COLOUR and TYPE: tiefes Pflaumenviolett, warmes Weiß, Koralle für den Zielbereich, Grün für getroffen; Sora
+   LAYOUT: eine Spalte, alles Wichtige im ersten Bildschirm */
+:root{color-scheme:light dark;--bg:light-dark(#f6f3fb,#140f24);--card:light-dark(#ffffff,#1f1836);--ink:light-dark(#1b1430,#f3eefc);--mute:light-dark(#6b6382,#a79fc2);--line:light-dark(#e3ddef,#332a52);--band:light-dark(#ff6b57,#ff7a66);--bandbg:light-dark(#ffe5e0,#4a2430);--ok:light-dark(#139a5b,#3ddc8e);--okbg:light-dark(#dcf6e8,#173a2b);--plum:#1b1430}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Sora,system-ui,sans-serif;overflow-x:clip}
+button,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--band);outline-offset:2px}
+.wrap{max-width:640px;margin:0 auto;padding:0 max(4vw,14px)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{padding:18px 0 6px}
+header h1{margin:0;font-size:28px;line-height:1.1}
+header p{margin:2px 0 0;color:var(--mute);font-size:14px}
+.stage{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:18px;margin:12px 0;transition:background .3s,border-color .3s}
+.stage.hit{background:var(--okbg);border-color:var(--ok)}
+.target{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.target .lbl{font-size:13px;color:var(--mute)}
+.note{font-size:clamp(64px,20vw,104px);font-weight:700;line-height:.95;letter-spacing:-.02em}
+.note small{font-size:.32em;font-weight:600;color:var(--mute);margin-left:6px;letter-spacing:0}
+.hz{font-size:14px;color:var(--mute);font-variant-numeric:tabular-nums}
+.btn{min-height:48px;border:0;border-radius:14px;padding:10px 18px;font-weight:600;background:var(--ink);color:var(--bg)}
+.btn.alt{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn.big{width:100%;min-height:56px;font-size:18px;background:var(--band);color:#fff}
+.btn.big.on{background:var(--ink);color:var(--bg)}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row .btn{flex:1 1 140px}
+</style>
+<main class="wrap">
+<header><h1>Tonhalter</h1><p>Hör dir den Ton an, sing ihn und halte ihn, bis der Balken voll ist.</p></header>
+
+<section class="stage" id="stage" aria-live="polite">
+ <div class="target">
+  <div><div class="lbl">Zielton</div><div class="note" id="tNote">A<small>3</small></div><div class="hz" id="tHz">220 Hz</div></div>
+  <button class="btn alt" id="play" type="button">▶ Ton anhören</button>
+ </div>
+<style>
+.meter{position:relative;height:84px;margin:18px 0 6px}
+.scale{position:absolute;left:0;right:0;top:26px;height:22px;border-radius:11px;background:var(--line)}
+.zone{position:absolute;top:0;bottom:0;background:var(--bandbg);border-left:2px solid var(--band);border-right:2px solid var(--band)}
+.center{position:absolute;left:50%;top:20px;height:34px;width:2px;background:var(--band);transform:translateX(-1px)}
+.needle{position:absolute;top:14px;width:6px;height:46px;border-radius:3px;background:var(--ink);transform:translateX(-3px);transition:left .08s linear,opacity .2s;opacity:0}
+.needle.in{background:var(--ok)}
+.ticks{position:absolute;left:0;right:0;top:64px;display:flex;justify-content:space-between;font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums}
+.ticks span:nth-child(2){transform:translateX(0)}
+.now{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:15px;min-height:26px}
+.now b{font-size:20px}
+.hint{color:var(--mute)}
+.hold{margin-top:14px}
+.holdbar{height:14px;border-radius:7px;background:var(--line);overflow:hidden}
+.holdbar i{display:block;height:100%;width:0;background:var(--ok);transition:width .1s linear}
+.holdtxt{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin-top:4px;font-variant-numeric:tabular-nums}
+</style>
+ <div class="meter" aria-hidden="true">
+  <div class="scale"><div class="zone" id="zone"></div></div>
+  <div class="center"></div>
+  <div class="needle" id="needle"></div>
+  <div class="ticks"><span>−100 Cent</span><span>genau</span><span>+100 Cent</span></div>
+ </div>
+ <div class="now"><span>Du singst: <b id="sNote">–</b> <span class="hint" id="sHz"></span></span><span class="hint" id="dir">Starte das Mikrofon</span></div>
+ <div class="hold"><div class="holdbar"><i id="holdFill"></i></div><div class="holdtxt"><span id="holdTxt">0,0 von 3,0 s gehalten</span><span id="best">Längster: 0,0 s</span></div></div>
+</section>
+
+<style>
+.trace{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:12px 12px 8px;margin:0 0 12px}
+.trace h2{font-size:14px;margin:0 0 6px;color:var(--mute);font-weight:600}
+.fig{position:relative;height:150px}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%}
+</style>
+<section class="trace"><h2>Deine Stimme der letzten 8 Sekunden</h2><div class="fig"><canvas id="cv"></canvas></div></section>
+
+<div class="row">
+ <button class="btn big" id="mic" type="button">🎤 Mikrofon starten</button>
+</div>
+<div class="row" style="margin-top:8px">
+ <button class="btn alt" id="next" type="button">Nächster Ton ›</button>
+ <button class="btn alt" id="again" type="button">↺ Ton wiederholen</button>
+</div>
+
+<style>
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;text-align:center}
+.stat b{display:block;font-size:24px;font-variant-numeric:tabular-nums}
+.stat span{font-size:12px;color:var(--mute)}
+details{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:4px 16px;margin:0 0 14px}
+summary{min-height:48px;display:flex;align-items:center;font-weight:600;cursor:pointer}
+.set{display:grid;gap:12px;padding:4px 0 16px}
+.set label{display:grid;gap:4px;font-size:14px}
+.set select{min-height:44px;border:1px solid var(--line);border-radius:10px;padding:6px 10px;background:var(--bg);font-size:16px}
+.chk{display:flex!important;grid-template-columns:none;align-items:center;gap:10px}
+.chk input{width:22px;height:22px}
+.err{background:var(--bandbg);border:1px solid var(--band);border-radius:14px;padding:12px 14px;margin:12px 0;display:none}
+footer{color:var(--mute);font-size:12px;padding:0 0 28px}
+</style>
+<div class="err" id="err" role="alert"></div>
+<div class="stats"><div class="stat"><b id="stHit">0</b><span>Töne gehalten</span></div><div class="stat"><b id="stStreak">0</b><span>Serie</span></div><div class="stat"><b id="stTime">–</b><span>Ø bis getroffen</span></div></div>
+
+<details>
+ <summary>Einstellungen</summary>
+ <div class="set">
+  <label>Stimmlage
+   <select id="range">
+    <option value="40,64">Bass (E2 bis E4)</option>
+    <option value="45,69">Bariton (A2 bis A4)</option>
+    <option value="48,72" selected>Tenor (C3 bis C5)</option>
+    <option value="53,77">Alt (F3 bis F5)</option>
+    <option value="57,81">Mezzosopran (A3 bis A5)</option>
+    <option value="60,84">Sopran (C4 bis C6)</option>
+   </select>
+  </label>
+  <label>Übung
+   <select id="mode">
+    <option value="rand">Zufällige Töne</option>
+    <option value="scale">Tonleiter aufwärts (Dur)</option>
+    <option value="steps">Kleine Schritte (höchstens eine Terz)</option>
+   </select>
+  </label>
+  <label>Genauigkeit
+   <select id="tol">
+    <option value="50">Locker (±50 Cent)</option>
+    <option value="30" selected>Normal (±30 Cent)</option>
+    <option value="15">Streng (±15 Cent)</option>
+   </select>
+  </label>
+  <label>Haltedauer
+   <select id="dur">
+    <option value="2">2 Sekunden</option>
+    <option value="3" selected>3 Sekunden</option>
+    <option value="5">5 Sekunden</option>
+    <option value="8">8 Sekunden</option>
+   </select>
+  </label>
+  <label class="chk"><input type="checkbox" id="oct" checked> Oktave egal (jede Oktave des Tons zählt)</label>
+  <label class="chk"><input type="checkbox" id="auto" checked> Neuen Ton automatisch vorspielen</label>
+ </div>
+</details>
+<footer>Die Töne werden nur auf deinem Gerät ausgewertet, es wird nichts aufgenommen oder verschickt. Am besten mit Kopfhörern oder in ruhiger Umgebung üben.</footer>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const NAMES=["C","Cis","D","Es","E","F","Fis","G","Gis","A","B","H"];
+const SCALE=[0,2,4,5,7,9,11];
+const mFreq=m=>440*2**((m-69)/12);
+const fMidi=f=>69+12*Math.log2(f/440);
+const nName=m=>NAMES[((m%12)+12)%12];
+const nOct=m=>Math.floor(m/12)-1;
+const deNum=(x,d=1)=>x.toLocaleString("de-DE",{minimumFractionDigits:d,maximumFractionDigits:d});
+
+// ---------- Einstellungen merken ----------
+const SET=["range","mode","tol","dur","oct","auto"];
+try{const s=JSON.parse(localStorage.getItem("tonhalter")||"{}");for(const k of SET) if(k in s){const el=$(k);if(el.type==="checkbox") el.checked=s[k]; else el.value=s[k]}}catch(e){}
+const saveSet=()=>{try{const s={};for(const k of SET){const el=$(k);s[k]=el.type==="checkbox"?el.checked:el.value}localStorage.setItem("tonhalter",JSON.stringify(s))}catch(e){}};
+const cfg=()=>{const [lo,hi]=$("range").value.split(",").map(Number);return {lo,hi,mode:$("mode").value,tol:Number($("tol").value),dur:Number($("dur").value),oct:$("oct").checked,auto:$("auto").checked}};
+
+// ---------- Zielton ----------
+let target=57,scaleIdx=0;
+function pickTarget(first){
+  const c=cfg(), lo=c.lo+3, hi=c.hi-3; // die äußersten Töne der Stimmlage meiden
+  if(c.mode==="scale"){
+    const root=lo+((12-((lo%12)))%12); // erstes C ab der Untergrenze
+    const notes=[];for(let o=0;o<3;o++) for(const s of SCALE){const m=root+12*o+s;if(m<=hi) notes.push(m)}
+    if(first) scaleIdx=0; else scaleIdx=(scaleIdx+1)%notes.length;
+    target=notes[scaleIdx]??root;
+  }else if(c.mode==="steps"&&!first){
+    let m;do{m=target+[-4,-3,-2,-1,1,2,3,4][Math.floor(Math.random()*8)]}while(m<lo||m>hi);target=m;
+  }else{
+    let m;do{m=lo+Math.floor(Math.random()*(hi-lo+1))}while(m===target&&hi>lo);target=m;
+  }
+  showTarget();resetHold();tStart=performance.now();trace.length=0;
+  if(c.auto&&ctx&&!first) setTimeout(playRef,350);
+}
+function showTarget(){
+  $("tNote").innerHTML="";$("tNote").append(nName(target));const s=document.createElement("small");s.textContent=nOct(target);$("tNote").append(s);
+  $("tHz").textContent=Math.round(mFreq(target))+" Hz";
+  const t=cfg().tol;$("zone").style.left=(50-t/2)+"%";$("zone").style.width=t+"%";
+  $("holdTxt").textContent=`0,0 von ${deNum(cfg().dur)} s gehalten`;
+}
+
+// ---------- Audio ----------
+let ctx=null,an=null,stream=null,buf=null,muteUntil=0,running=false;
+function ensureCtx(){if(!ctx) ctx=new (window.AudioContext||window.webkitAudioContext)();if(ctx.state==="suspended") ctx.resume();return ctx}
+function tone(freq,start,len,vol=.22,type="triangle"){
+  const o=ctx.createOscillator(),g=ctx.createGain();o.type=type;o.frequency.value=freq;
+  g.gain.setValueAtTime(0,start);g.gain.linearRampToValueAtTime(vol,start+.04);g.gain.setValueAtTime(vol,start+len-.15);g.gain.linearRampToValueAtTime(0,start+len);
+  o.connect(g).connect(ctx.destination);o.start(start);o.stop(start+len+.02);
+}
+function playRef(){ensureCtx();const len=1.6;tone(mFreq(target),ctx.currentTime+.02,len);muteUntil=performance.now()+len*1000+250}
+function chime(){ensureCtx();const t=ctx.currentTime+.02;[0,4,7,12].forEach((s,i)=>tone(mFreq(72+s),t+i*.09,.35,.12,"sine"));muteUntil=performance.now()+900}
+
+async function startMic(){
+  $("err").style.display="none";
+  try{
+    ensureCtx();
+    stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    const src=ctx.createMediaStreamSource(stream);an=ctx.createAnalyser();an.fftSize=2048;src.connect(an);buf=new Float32Array(an.fftSize);
+    running=true;$("mic").textContent="■ Mikrofon stoppen";$("mic").classList.add("on");$("dir").textContent="Sing den Zielton";
+    tStart=performance.now();playRef();loop();
+  }catch(e){
+    const m=!window.isSecureContext?"Das Mikrofon funktioniert nur, wenn die Seite über https geöffnet wird.":e&&e.name==="NotAllowedError"?"Der Zugriff aufs Mikrofon wurde nicht erlaubt. Erlaube ihn in den Browser-Einstellungen für diese Seite und versuch es noch einmal.":"Das Mikrofon konnte nicht gestartet werden.";
+    $("err").textContent=m;$("err").style.display="block";
+  }
+}
+function stopMic(){running=false;if(stream) stream.getTracks().forEach(t=>t.stop());stream=null;$("mic").textContent="🎤 Mikrofon starten";$("mic").classList.remove("on");$("dir").textContent="Mikrofon aus";$("needle").style.opacity=0}
+
+// Tonhöhe erkennen (normierte Autokorrelation nach McLeod)
+function detect(x,sr){
+  const n=x.length;let rms=0;for(let i=0;i<n;i++) rms+=x[i]*x[i];rms=Math.sqrt(rms/n);if(rms<0.008) return null;
+  const minLag=Math.floor(sr/2000),maxLag=Math.min(Math.floor(sr/65),n>>1),nsdf=new Float32Array(maxLag+2);
+  const W=n-maxLag-2; // feste Fensterlänge: gleich viel Rechenaufwand für jede Verschiebung
+  for(let t=minLag;t<=maxLag+1;t++){let ac=0,m=0;for(let i=0;i<W;i++){const a=x[i],b=x[i+t];ac+=a*b;m+=a*a+b*b}nsdf[t]=m>0?2*ac/m:0}
+  let peaks=[],t=minLag;while(t<maxLag&&nsdf[t]>0) t++;
+  while(t<=maxLag){while(t<=maxLag&&nsdf[t]<=0) t++;let best=-1,bi=-1;while(t<=maxLag&&nsdf[t]>0){if(nsdf[t]>best){best=nsdf[t];bi=t}t++}if(bi>0) peaks.push([bi,best])}
+  if(!peaks.length) return null;
+  const top=Math.max(...peaks.map(p=>p[1]));if(top<0.6) return null;
+  const [p]=peaks.find(q=>q[1]>=0.9*top);
+  const a=nsdf[p-1],b=nsdf[p],c=nsdf[p+1],d=a-2*b+c,shift=d?0.5*(a-c)/d:0;
+  return sr/(p+shift);
+}
+
+// ---------- Halten ----------
+let frame=0,held=0,best=0,offSince=0,lastT=0,tStart=0,hitTimes=[],hits=0,streak=0,done=false;
+const recent=[];const trace=[];
+function resetHold(){held=0;offSince=0;done=false;$("holdFill").style.width="0%";$("stage").classList.remove("hit")}
+function loop(){
+  if(!running) return;
+  const now=performance.now(),dt=lastT?Math.min(.1,(now-lastT)/1000):0;lastT=now;
+  let f=null;
+  frame++;
+  if(now>muteUntil&&frame%2===0){an.getFloatTimeDomainData(buf);f=detect(buf,ctx.sampleRate);if(f){recent.push(f);if(recent.length>5) recent.shift()}else recent.length=0}
+  else if(now<=muteUntil) recent.length=0;
+  const fm=recent.length>=3?[...recent].sort((a,b)=>a-b)[recent.length>>1]:null;
+  const c=cfg();let cents=null;
+  if(fm){cents=100*(fMidi(fm)-target);if(c.oct) cents=((cents%1200)+1800)%1200-600}
+  trace.push([now,cents]);while(trace.length&&now-trace[0][0]>8000) trace.shift();
+  const inTol=cents!=null&&Math.abs(cents)<=c.tol;
+  // Anzeige
+  const nd=$("needle");
+  if(cents!=null){const m=Math.round(fMidi(fm));$("sNote").textContent=nName(m)+nOct(m);$("sHz").textContent=Math.round(fm)+" Hz";
+    nd.style.opacity=1;nd.style.left=Math.max(0,Math.min(100,50+cents/2))+"%";nd.classList.toggle("in",inTol);
+    $("dir").textContent=done?"Geschafft!":inTol?"Genau so, halten!":cents>0?`${Math.round(cents)} Cent zu hoch ↓`:`${Math.round(-cents)} Cent zu tief ↑`;
+  }else if(now>muteUntil){nd.style.opacity=.25;$("dir").textContent=now<muteUntil+600?"Jetzt du!":"Sing den Zielton"}
+  else{$("dir").textContent="Hör zu …"}
+  // Halten: kurze Aussetzer bis 0,25 s werden verziehen
+  if(!done&&now>muteUntil){
+    if(inTol){offSince=0;held+=dt}else{if(!offSince) offSince=now;if(now-offSince>250) held=0}
+    best=Math.max(best,held);
+    $("holdFill").style.width=Math.min(100,held/c.dur*100)+"%";
+    $("holdTxt").textContent=`${deNum(Math.min(held,c.dur))} von ${deNum(c.dur)} s gehalten`;$("best").textContent=`Längster: ${deNum(best)} s`;
+    if(held>=c.dur){done=true;hits++;streak++;hitTimes.push((now-tStart)/1000-c.dur);$("stage").classList.add("hit");$("dir").textContent="Geschafft!";chime();stats();setTimeout(()=>{if(running) pickTarget(false)},1400)}
+  }
+  draw(c);
+  requestAnimationFrame(loop);
+}
+function stats(){$("stHit").textContent=hits;$("stStreak").textContent=streak;$("stTime").textContent=hitTimes.length?deNum(hitTimes.reduce((a,b)=>a+b,0)/hitTimes.length)+" s":"–"}
+
+// ---------- Verlaufskurve ----------
+const cv=$("cv"),g2=cv.getContext("2d");
+// Farben aus dem Stylesheet als echte Farbwerte auslesen (das Zeichenfeld versteht light-dark() nicht)
+const probe=document.createElement("span");probe.style.display="none";document.body.append(probe);let colCache={};
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change",()=>{colCache={}});
+new MutationObserver(()=>{colCache={}}).observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});
+function draw(c){
+  const dpr=window.devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;
+  if(cv.width!==W*dpr||cv.height!==H*dpr){cv.width=W*dpr;cv.height=H*dpr}
+  g2.setTransform(dpr,0,0,dpr,0,0);g2.clearRect(0,0,W,H);
+  const col=v=>{if(!colCache[v]){probe.style.color=`var(${v})`;colCache[v]=getComputedStyle(probe).color}return colCache[v]};
+  const R=200,y=v=>H/2-v/R*(H/2-6),now=performance.now(),x=t=>W-(now-t)/8000*W;
+  g2.fillStyle=col("--bandbg");g2.fillRect(0,y(c.tol),W,y(-c.tol)-y(c.tol));
+  g2.strokeStyle=col("--band");g2.lineWidth=1;g2.beginPath();g2.moveTo(0,H/2);g2.lineTo(W,H/2);g2.stroke();
+  g2.fillStyle=col("--mute");g2.font="11px Sora,sans-serif";g2.fillText("+200",4,12);g2.fillText("−200",4,H-4);
+  g2.lineWidth=3;g2.lineJoin="round";g2.lineCap="round";let open=false;
+  for(let i=0;i<trace.length;i++){const [t,v]=trace[i];if(v==null){if(open) g2.stroke();open=false;continue}
+    const vv=Math.max(-R,Math.min(R,v));g2.strokeStyle=Math.abs(v)<=c.tol?col("--ok"):col("--ink");
+    if(!open){g2.beginPath();g2.moveTo(x(t),y(vv));open=true}else{g2.lineTo(x(t),y(vv));g2.stroke();g2.beginPath();g2.moveTo(x(t),y(vv))}}
+  if(open) g2.stroke();
+}
+
+// ---------- Bedienung ----------
+$("mic").addEventListener("click",()=>running?stopMic():startMic());
+$("play").addEventListener("click",playRef);
+$("again").addEventListener("click",()=>{resetHold();tStart=performance.now();playRef()});
+$("next").addEventListener("click",()=>{streak=0;stats();pickTarget(false);if(ctx&&!cfg().auto) playRef()});
+for(const k of SET) $(k).addEventListener("change",()=>{saveSet();if(k==="range"||k==="mode") pickTarget(true); else showTarget();if(ctx&&(k==="range"||k==="mode")) playRef()});
+pickTarget(true);draw(cfg());
+window.__th={detect,mFreq,setTarget:m=>{target=m;showTarget();resetHold()},state:()=>({target,held,hits,done})}; // für Tests
+}
+</script>
+</body>
+</html>
